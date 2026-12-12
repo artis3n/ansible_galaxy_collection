@@ -1,47 +1,41 @@
-FROM node:24-slim AS builder
+FROM node:26.14.0-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS node
 
+FROM node AS builder
 WORKDIR /app
-COPY package*.json ./
+COPY package.json package-lock.json ./
 RUN npm ci
-COPY . ./
+COPY tsconfig.json ./
+COPY src ./src
 RUN npm run build
 
-FROM ghcr.io/astral-sh/uv:python3.14-trixie-slim AS runner
+FROM node AS prod-deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev \
+    && npm cache clean --force
+
+FROM ghcr.io/astral-sh/uv:0.13.13-python3.14-trixie-slim@sha256:5a81133c178ad30d16e45cf046d3ae4f28ca050d2858cdee8dd2a7b4cc83024e AS runner
 
 # Required for python inside Docker containers
 ENV LC_ALL=C.UTF-8
 ENV LANG=C.UTF-8
 
-# Install Node and Python
-ARG NODE_MAJOR=24
+# Only the node binary is needed at runtime; both images are Debian Trixie.
+# libatomic1 is the one shared library node needs that this image lacks.
+# Debian drops superseded package versions, so pinning one would break builds.
+# hadolint ignore=DL3008
 RUN apt-get update \
-    && apt-get upgrade -y \
-    && apt-get install -y --no-install-recommends \
-       ca-certificates curl gnupg \
-    # Install Node.js
-    && curl -fsSL "https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key" \
-    | gpg --dearmor -o /usr/share/keyrings/nodesource.gpg \
-    && echo "deb [signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODE_MAJOR}.x nodistro main" \
-    > /etc/apt/sources.list.d/nodesource.list \
-    && apt-get update && apt-get install -y nodejs \
-    # Slim down layer size
-    && apt-get autoremove -y \
-    && apt-get autoclean -y \
-    # Remove apt-get cache from the layer to reduce container size
+    && apt-get install -y --no-install-recommends libatomic1 \
     && rm -rf /var/lib/apt/lists/*
-
-RUN npm install -g npm
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
 
 WORKDIR /app
-ARG UV_NO_DEV=1
 
 COPY requirements.txt ./
 RUN uv pip install --system --compile-bytecode --no-cache -r requirements.txt
-ENV PATH="/app/.venv/bin:$PATH"
 
+COPY package.json ./
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
-COPY package*.json ./
-RUN npm ci --production \
-    && npm cache clean --force
 
 ENTRYPOINT ["node", "/app/dist/main.js"]

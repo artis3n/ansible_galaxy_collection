@@ -183,7 +183,7 @@ This version used incorrect syntax for the `ansible-galaxy collection publish` c
 ## [1.0.1] - 2019-10-22 [YANKED]
 
 This version used incorrect syntax for the `ansible-galaxy collection publish` command.
- 
+
 ### Changed
 
 - Worked on README documentation while testing the Action

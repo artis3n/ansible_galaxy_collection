@@ -26,11 +26,14 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Check Format
-        run: npm run format-check
+      - name: Install pre-commit
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/pre-commit"
+          "${RUNNER_TEMP}/pre-commit/bin/pip" install --quiet -r requirements-dev.txt
 
-      - name: Build
-        run: npm run build
+      # Includes prettier and tsc, using the versions from package.json
+      - name: Run pre-commit
+        run: '"${RUNNER_TEMP}/pre-commit/bin/pre-commit" run --all-files --show-diff-on-failure'
 
       - name: Run tests
         run: npm test
@@ -47,14 +50,18 @@ jobs:
         run: cp action_ci.yml action.yml
 
       - name: Test the action
-        uses: ./
+        # Must stay workspace-relative: the step above swaps action_ci.yml in at runtime,
+        # which the $/ self-repository syntax would ignore.
+        uses: ./ # zizmor: ignore[self-repository]
         with:
           api_key: '${{ secrets.GALAXY_API_KEY }}'
           # Fake location that's a small amount of content
           collection_dir: 'fake_collection'
 
       - name: Test the action with a custom version
-        uses: ./
+        # Must stay workspace-relative: the step above swaps action_ci.yml in at runtime,
+        # which the $/ self-repository syntax would ignore.
+        uses: ./ # zizmor: ignore[self-repository]
         with:
           api_key: '${{ secrets.GALAXY_API_KEY }}'
           collection_dir: 'fake_collection'
@@ -72,7 +79,9 @@ jobs:
         run: cp action_ci.yml action.yml
 
       - name: Test the action - only build
-        uses: ./
+        # Must stay workspace-relative: the step above swaps action_ci.yml in at runtime,
+        # which the $/ self-repository syntax would ignore.
+        uses: ./ # zizmor: ignore[self-repository]
         with:
           api_key: '${{ secrets.GALAXY_API_KEY }}'
           collection_dir: 'fake_collection'
@@ -82,7 +91,9 @@ jobs:
           publish: false
 
       - name: Test the action - only publish
-        uses: ./
+        # Must stay workspace-relative: the step above swaps action_ci.yml in at runtime,
+        # which the $/ self-repository syntax would ignore.
+        uses: ./ # zizmor: ignore[self-repository]
         with:
           api_key: '${{ secrets.GALAXY_API_KEY }}'
           collection_dir: 'fake_collection'

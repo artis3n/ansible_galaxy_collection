@@ -10,8 +10,8 @@
     "test:e2e": "act -j test_deploy -s GALAXY_API_KEY='fakekey' --container-architecture linux/amd64",
     "build": "tsc",
     "dev": "tsc -w",
-    "format": "prettier --write **/*.ts",
-    "format-check": "prettier --check **/*.ts",
+    "format": "prettier --write '**/*.ts'",
+    "format-check": "prettier --check '**/*.ts'",
     "clean": "rm -rf dist node_modules",
     "all": "npm run format && npm run build && git add . && git s",
     "docker": "docker build -t artis3n/ansible_galaxy_collection:local ."

@@ -48,11 +48,6 @@
       "groupSlug": "devcontainer-features",
       "matchManagers": ["devcontainer"],
       "matchPackageNames": ["!mcr.microsoft.com/devcontainers/typescript-node"]
-    },
-    {
-      "description": "The devcontainer is dev-only; keep its images on plain tags",
-      "matchManagers": ["devcontainer"],
-      "pinDigests": false
     }
   ]
 }

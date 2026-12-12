@@ -3,10 +3,9 @@
 {
 	"name": "Node.js & TypeScript",
 	// Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
-	"image": "mcr.microsoft.com/devcontainers/typescript-node:26-trixie",
+	"image": "mcr.microsoft.com/devcontainers/typescript-node:26-trixie@sha256:fa6520fb01b8971e78312715c39672e7299f6abdb040e4b444b42ea0b7cd44d9",
 	"features": {
 		"ghcr.io/devcontainers/features/common-utils:2": {
-			"version": "3.12",
 			"installTools": false
 		},
 		"ghcr.io/devcontainers/features/docker-in-docker:4": {
@@ -15,7 +14,10 @@
 		},
 		"ghcr.io/devcontainers/features/git:1": {},
 		"ghcr.io/devcontainers/features/github-cli:1": {},
-		"ghcr.io/devcontainers/features/python:1": {},
+		"ghcr.io/devcontainers/features/python:1": {
+			// Match the Python in the action's runtime image
+			"version": "3.14"
+		},
 		"ghcr.io/devcontainers-extra/features/act:1": {},
 		"ghcr.io/devcontainers-extra/features/zsh-plugins:0": {
 			"plugins": "zsh-syntax-highlighting",

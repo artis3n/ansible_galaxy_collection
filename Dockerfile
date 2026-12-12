@@ -14,11 +14,16 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev \
     && npm cache clean --force
 
-FROM ghcr.io/astral-sh/uv:0.13.13-python3.14-trixie-slim@sha256:5a81133c178ad30d16e45cf046d3ae4f28ca050d2858cdee8dd2a7b4cc83024e AS runner
+FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
+
+# Python version is grouped with the devcontainer's python feature in renovate.json
+FROM python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e AS runner
 
 # Required for python inside Docker containers
 ENV LC_ALL=C.UTF-8
 ENV LANG=C.UTF-8
+
+COPY --from=uv /uv /usr/local/bin/uv
 
 # Only the node binary is needed at runtime; both images are Debian Trixie.
 # libatomic1 is the one shared library node needs that this image lacks.

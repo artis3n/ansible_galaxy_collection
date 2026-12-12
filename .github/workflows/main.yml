@@ -46,12 +46,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # Use action_ci.yml so the steps below build this PR's Dockerfile, not the published image.
+      # They need "uses: ./", which reads action.yml from disk; "$/" would ignore this copy.
       - name: Set up action.yml
         run: cp action_ci.yml action.yml
 
       - name: Test the action
-        # Must stay workspace-relative: the step above swaps action_ci.yml in at runtime,
-        # which the $/ self-repository syntax would ignore.
         uses: ./ # zizmor: ignore[self-repository]
         with:
           api_key: '${{ secrets.GALAXY_API_KEY }}'
@@ -59,8 +59,6 @@ jobs:
           collection_dir: 'fake_collection'
 
       - name: Test the action with a custom version
-        # Must stay workspace-relative: the step above swaps action_ci.yml in at runtime,
-        # which the $/ self-repository syntax would ignore.
         uses: ./ # zizmor: ignore[self-repository]
         with:
           api_key: '${{ secrets.GALAXY_API_KEY }}'
@@ -75,12 +73,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # Use action_ci.yml so the steps below build this PR's Dockerfile, not the published image.
+      # They need "uses: ./", which reads action.yml from disk; "$/" would ignore this copy.
       - name: Set up action.yml
         run: cp action_ci.yml action.yml
 
       - name: Test the action - only build
-        # Must stay workspace-relative: the step above swaps action_ci.yml in at runtime,
-        # which the $/ self-repository syntax would ignore.
         uses: ./ # zizmor: ignore[self-repository]
         with:
           api_key: '${{ secrets.GALAXY_API_KEY }}'
@@ -91,8 +89,6 @@ jobs:
           publish: false
 
       - name: Test the action - only publish
-        # Must stay workspace-relative: the step above swaps action_ci.yml in at runtime,
-        # which the $/ self-repository syntax would ignore.
         uses: ./ # zizmor: ignore[self-repository]
         with:
           api_key: '${{ secrets.GALAXY_API_KEY }}'

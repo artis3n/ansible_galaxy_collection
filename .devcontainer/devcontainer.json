@@ -3,13 +3,16 @@
 {
 	"name": "Node.js & TypeScript",
 	// Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
-	"image": "mcr.microsoft.com/devcontainers/typescript-node:24-bookworm",
+	"image": "mcr.microsoft.com/devcontainers/typescript-node:26-trixie",
 	"features": {
 		"ghcr.io/devcontainers/features/common-utils:2": {
 			"version": "3.12",
 			"installTools": false
 		},
-		"ghcr.io/devcontainers/features/docker-in-docker:2": {},
+		"ghcr.io/devcontainers/features/docker-in-docker:4": {
+			// Debian Trixie has no moby packages
+			"moby": false
+		},
 		"ghcr.io/devcontainers/features/git:1": {},
 		"ghcr.io/devcontainers/features/github-cli:1": {},
 		"ghcr.io/devcontainers/features/python:1": {},

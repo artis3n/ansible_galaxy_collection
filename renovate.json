@@ -55,6 +55,11 @@
       "groupSlug": "devcontainer-features",
       "matchManagers": ["devcontainer"],
       "matchPackageNames": ["!mcr.microsoft.com/devcontainers/typescript-node", "!python"]
+    },
+    {
+      "description": "action.yml's image is this repo's own release; its tag is bumped by hand when releasing",
+      "matchPackageNames": ["ghcr.io/artis3n/ansible_galaxy_collection"],
+      "enabled": false
     }
   ]
 }

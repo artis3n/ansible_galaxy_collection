@@ -2,6 +2,9 @@ name: Testing the Action
 
 on: [pull_request]
 
+permissions:
+  contents: read
+
 env:
   RUNNER_TEMP: /tmp
   TEST_ARTIFACT_VERSION: 0.12.0
@@ -10,9 +13,11 @@ jobs:
   local_tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
           cache: 'npm'
@@ -24,6 +29,9 @@ jobs:
       - name: Check Format
         run: npm run format-check
 
+      - name: Build
+        run: npm run build
+
       - name: Run tests
         run: npm test
 
@@ -31,7 +39,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up action.yml
         run: cp action_ci.yml action.yml
@@ -54,7 +64,9 @@ jobs:
   test_build_then_publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up action.yml
         run: cp action_ci.yml action.yml

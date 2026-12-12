@@ -42,7 +42,7 @@ inputs:
 runs:
   using: 'docker'
   # Takes ~3 minutes to build the container so speed up consumer invocations by using pre-built image
-  image: docker://ghcr.io/artis3n/ansible_galaxy_collection:v3.0.0
+  image: docker://ghcr.io/artis3n/ansible_galaxy_collection:v3.1.0
 branding:
   icon: 'box'
   color: 'purple'

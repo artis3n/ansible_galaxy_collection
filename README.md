@@ -107,13 +107,15 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Build and Deploy Collection
         uses: artis3n/ansible_galaxy_collection@v3
         with:
           api_key: '${{ secrets.GALAXY_API_KEY }}'
 ```
+
+`@v3` always points at the latest `v3.x.y` release. Every `vX.Y.Z` release is immutable, so for the strongest supply-chain guarantee, pin to a release's full commit SHA with a version comment (e.g. `artis3n/ansible_galaxy_collection@<sha> # v3.1.0`) and let Renovate or Dependabot update it.
 
 Pass in `galaxy.yml` version as an input parameter:
 

@@ -2,6 +2,9 @@ name: Testing the Action
 
 on: [pull_request]
 
+permissions:
+  contents: read
+
 env:
   RUNNER_TEMP: /tmp
   TEST_ARTIFACT_VERSION: 0.12.0
@@ -10,9 +13,11 @@ jobs:
   local_tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
           cache: 'npm'
@@ -21,8 +26,14 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Check Format
-        run: npm run format-check
+      - name: Install pre-commit
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/pre-commit"
+          "${RUNNER_TEMP}/pre-commit/bin/pip" install --quiet -r requirements-dev.txt
+
+      # Includes prettier and tsc, using the versions from package.json
+      - name: Run pre-commit
+        run: '"${RUNNER_TEMP}/pre-commit/bin/pre-commit" run --all-files --show-diff-on-failure'
 
       - name: Run tests
         run: npm test
@@ -31,20 +42,24 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
+      # Use action_ci.yml so the steps below build this PR's Dockerfile, not the published image.
+      # They need "uses: ./", which reads action.yml from disk; "$/" would ignore this copy.
       - name: Set up action.yml
         run: cp action_ci.yml action.yml
 
       - name: Test the action
-        uses: ./
+        uses: ./ # zizmor: ignore[self-repository]
         with:
           api_key: '${{ secrets.GALAXY_API_KEY }}'
           # Fake location that's a small amount of content
           collection_dir: 'fake_collection'
 
       - name: Test the action with a custom version
-        uses: ./
+        uses: ./ # zizmor: ignore[self-repository]
         with:
           api_key: '${{ secrets.GALAXY_API_KEY }}'
           collection_dir: 'fake_collection'
@@ -54,13 +69,17 @@ jobs:
   test_build_then_publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
+      # Use action_ci.yml so the steps below build this PR's Dockerfile, not the published image.
+      # They need "uses: ./", which reads action.yml from disk; "$/" would ignore this copy.
       - name: Set up action.yml
         run: cp action_ci.yml action.yml
 
       - name: Test the action - only build
-        uses: ./
+        uses: ./ # zizmor: ignore[self-repository]
         with:
           api_key: '${{ secrets.GALAXY_API_KEY }}'
           collection_dir: 'fake_collection'
@@ -70,7 +89,7 @@ jobs:
           publish: false
 
       - name: Test the action - only publish
-        uses: ./
+        uses: ./ # zizmor: ignore[self-repository]
         with:
           api_key: '${{ secrets.GALAXY_API_KEY }}'
           collection_dir: 'fake_collection'

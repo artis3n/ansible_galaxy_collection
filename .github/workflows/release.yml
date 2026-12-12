@@ -1,67 +1,141 @@
+# Run manually on main after bumping runs.image in action.yml. Builds and pushes the image,
+# then drafts the release; publishing the draft moves the major tag.
+name: Release
+
 on:
+  workflow_dispatch:
   release:
     types:
       - published
 
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 env:
-  IMAGE_NAME: artis3n/ansible_galaxy_collection
+  IMAGE: ghcr.io/artis3n/ansible_galaxy_collection
 
-name: Release
 jobs:
-  release:
-    name: Release GitHub Actions
-    needs:
-      - deploy
+  prepare:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Semver release
-        uses: technote-space/release-github-actions@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CLEAN_TARGETS: ''
+          persist-credentials: false
 
-  deploy:
-    runs-on: ubuntu-latest
+      - name: Read version from action.yml
+        id: version
+        run: |
+          image="$(yq '.runs.image' action.yml)"
+          echo "version=${image##*:}" >> "$GITHUB_OUTPUT"
 
-    steps:
-      - uses: actions/checkout@v6
+      - name: Check the version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Bad image tag in action.yml: $VERSION"; exit 1; }
+          ! gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || { echo "::error::$VERSION already exists"; exit 1; }
 
-      - name: Get the version
-        run: echo "RELEASE_VERSION=${GITHUB_REF/refs\/tags\//}" >> $GITHUB_ENV
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-        with:
-          install: true
-
-      - name: Docker meta
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: |
-            ghcr.io/${{ env.IMAGE_NAME }}
-          tags: |
-            type=raw,value=latest
-            type=raw,value=${{ env.RELEASE_VERSION }}
-
-      - name: Login to GitHub Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
+  build:
+    needs: prepare
+    uses: docker/github-builder/.github/workflows/build.yml@484676bccc2a2e573625b1b506d935e1224ee334 # v1.21.0
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # signs the build provenance
+    with:
+      output: image
+      push: true
+      platforms: linux/amd64,linux/arm64
+      set-meta-labels: true
+      meta-images: ghcr.io/artis3n/ansible_galaxy_collection
+      meta-tags: |
+        type=raw,value=latest
+        type=raw,value=${{ needs.prepare.outputs.version }}
+    secrets:
+      registry-auths: |
+        - registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and Push
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          platforms: linux/amd64, linux/arm64
-          file: ./Dockerfile
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+  smoke-test:
+    needs: build
+    strategy:
+      matrix:
+        runner:
+          - ubuntu-latest
+          - ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Run the image
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: docker run --rm --entrypoint sh "${IMAGE}@${DIGEST}" -c 'uname -m && node --version && ansible-galaxy --version'
+
+  draft-release:
+    needs:
+      - prepare
+      - smoke-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          gh release create "$VERSION" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "${VERSION#v}" \
+            --generate-notes \
+            --draft
+
+  move-major-tag:
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Point the major version tag at this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v([0-9]+)\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::notice::${TAG} is not vX.Y.Z; not moving a major tag"
+            exit 0
+          fi
+          major="v${BASH_REMATCH[1]}"
+
+          # Never move the major tag backwards, e.g. when publishing a backport.
+          highest="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' \
+            | grep -E "^${major}\.[0-9]+\.[0-9]+$" | sort -V | tail -n 1)"
+          if [ "$highest" != "$TAG" ]; then
+            echo "::notice::${TAG} is not the newest ${major} release (${highest}); leaving ${major} alone"
+            exit 0
+          fi
+
+          # action.yml at this tag references this image; it must exist.
+          if ! docker manifest inspect "${IMAGE}:${TAG}" >/dev/null; then
+            echo "::error::${IMAGE}:${TAG} does not exist; not moving ${major}"
+            exit 1
+          fi
+
+          sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TAG}" --jq .sha)"
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${major}" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${major}" -f sha="$sha" -F force=true >/dev/null
+          else
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${major}" -f sha="$sha" >/dev/null
+          fi
+          echo "Moved ${major} to ${TAG} (${sha})"

@@ -2,9 +2,11 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended",
-    "schedule:monthly"
+    "schedule:monthly",
+    "helpers:pinGitHubActionDigests",
+    "docker:pinDigests"
   ],
-  "minimumReleaseAge": "14 days",
+  "minimumReleaseAge": "7 days",
   "pre-commit": {
     "enabled": true
   },
@@ -29,6 +31,13 @@
       "matchPackageNames": ["node", "mcr.microsoft.com/devcontainers/typescript-node"]
     },
     {
+      "description": "Keep the action image's Python and the devcontainer's python feature in lockstep",
+      "groupName": "Python version",
+      "groupSlug": "python-version",
+      "matchManagers": ["dockerfile", "devcontainer"],
+      "matchPackageNames": ["python"]
+    },
+    {
       "description": "Group node deps",
       "matchManagers": ["npm"],
       "groupName": "Node dependencies",
@@ -41,11 +50,16 @@
       "groupSlug": "python-deps"
     },
     {
-      "description": "Group devcontainer dependencies excluding node version",
+      "description": "Group devcontainer dependencies excluding node and python versions",
       "groupName": "devcontainer-deps",
       "groupSlug": "devcontainer-features",
       "matchManagers": ["devcontainer"],
-      "matchPackageNames": ["!mcr.microsoft.com/devcontainers/typescript-node"]
+      "matchPackageNames": ["!mcr.microsoft.com/devcontainers/typescript-node", "!python"]
+    },
+    {
+      "description": "action.yml's image is this repo's own release; its tag is bumped by hand when releasing",
+      "matchPackageNames": ["ghcr.io/artis3n/ansible_galaxy_collection"],
+      "enabled": false
     }
   ]
 }

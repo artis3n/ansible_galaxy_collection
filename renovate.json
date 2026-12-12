@@ -2,9 +2,11 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended",
-    "schedule:monthly"
+    "schedule:monthly",
+    "helpers:pinGitHubActionDigests",
+    "docker:pinDigests"
   ],
-  "minimumReleaseAge": "14 days",
+  "minimumReleaseAge": "7 days",
   "pre-commit": {
     "enabled": true
   },
@@ -46,6 +48,11 @@
       "groupSlug": "devcontainer-features",
       "matchManagers": ["devcontainer"],
       "matchPackageNames": ["!mcr.microsoft.com/devcontainers/typescript-node"]
+    },
+    {
+      "description": "The devcontainer is dev-only; keep its images on plain tags",
+      "matchManagers": ["devcontainer"],
+      "pinDigests": false
     }
   ]
 }

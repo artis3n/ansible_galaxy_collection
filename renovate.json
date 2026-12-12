@@ -28,14 +28,24 @@
       "groupName": "Node version",
       "groupSlug": "node-version",
       "matchManagers": ["npm", "dockerfile", "devcontainer"],
-      "matchPackageNames": ["node", "mcr.microsoft.com/devcontainers/typescript-node"]
+      "matchPackageNames": ["node", "mcr.microsoft.com/devcontainers/typescript-node"],
+      "internalChecksFilter": "flexible",
+      "prCreation": "not-pending"
     },
     {
       "description": "Keep the action image's Python and the devcontainer's python feature in lockstep",
       "groupName": "Python version",
       "groupSlug": "python-version",
       "matchManagers": ["dockerfile", "devcontainer"],
-      "matchPackageNames": ["python"]
+      "matchPackageNames": ["python"],
+      "internalChecksFilter": "flexible",
+      "prCreation": "not-pending"
+    },
+    {
+      "description": "No release age for Node and Python image tags, which are re-pushed on every rebuild",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["node", "python", "mcr.microsoft.com/devcontainers/typescript-node"],
+      "minimumReleaseAge": null
     },
     {
       "description": "Group node deps",

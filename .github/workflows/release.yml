@@ -1,11 +1,5 @@
-# Release flow:
-#   1. Bump the image tag in action.yml (runs.image) to the new vX.Y.Z and merge to main.
-#   2. Run this workflow manually on main. It builds and pushes the multi-arch image,
-#      then creates a draft GitHub release for that version.
-#   3. Publish the draft. That creates the (immutable) vX.Y.Z tag and triggers the
-#      move-major-tag job, which points vX at the new release.
-# The image always exists before the release tag does, so vX.Y.Z never points at a
-# missing image and a failed build never consumes a version number.
+# Run manually on main after bumping runs.image in action.yml. Builds and pushes the image,
+# then drafts the release; publishing the draft moves the major tag.
 name: Release
 
 on:
@@ -37,149 +31,58 @@ jobs:
 
       - name: Read version from action.yml
         id: version
+        run: |
+          image="$(yq '.runs.image' action.yml)"
+          echo "version=${image##*:}" >> "$GITHUB_OUTPUT"
+
+      - name: Check the version is new
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          set -euo pipefail
-          version="$(grep -oP "^\s*image:\s*['\"]?docker://${IMAGE//./\\.}:\Kv\d+\.\d+\.\d+(?=['\"]?\s*$)" action.yml || true)"
-          if [ -z "$version" ]; then
-            echo "::error file=action.yml::runs.image must be docker://${IMAGE}:vX.Y.Z"
-            exit 1
-          fi
-          if git ls-remote --exit-code --tags origin "refs/tags/${version}" >/dev/null; then
-            echo "::error::Tag ${version} already exists. Bump the image tag in action.yml first."
-            exit 1
-          fi
-          existing="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate --jq ".[] | select(.tag_name == \"${version}\") | .html_url")"
-          if [ -n "$existing" ]; then
-            echo "::error::A release for ${version} already exists: ${existing}"
-            exit 1
-          fi
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Bad image tag in action.yml: $VERSION"; exit 1; }
+          ! gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || { echo "::error::$VERSION already exists"; exit 1; }
 
   build:
     needs: prepare
+    uses: docker/github-builder/.github/workflows/build.yml@484676bccc2a2e573625b1b506d935e1224ee334 # v1.21.0
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # signs the build provenance
+    with:
+      output: image
+      push: true
+      platforms: linux/amd64,linux/arm64
+      set-meta-labels: true
+      meta-images: ghcr.io/artis3n/ansible_galaxy_collection
+      meta-tags: |
+        type=raw,value=latest
+        type=raw,value=${{ needs.prepare.outputs.version }}
+    secrets:
+      registry-auths: |
+        - registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+  smoke-test:
+    needs: build
     strategy:
-      fail-fast: true
       matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
+        runner:
+          - ubuntu-latest
+          - ubuntu-26.04-arm
     runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-      packages: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Docker meta
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.IMAGE }}
-          tags: type=raw,value=${{ needs.prepare.outputs.version }}
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Login to GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-
-      - name: Build and push by digest
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: ./Dockerfile
-          platforms: linux/${{ matrix.arch }}
-          labels: ${{ steps.meta.outputs.labels }}
-          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-
-      - name: Smoke test
+      - name: Run the image
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: docker run --rm --entrypoint sh "${IMAGE}@${DIGEST}" -c 'node --version && ansible-galaxy --version'
-
-      - name: Export digest
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: |
-          mkdir -p "${RUNNER_TEMP}/digests"
-          touch "${RUNNER_TEMP}/digests/${DIGEST#sha256:}"
-
-      - name: Upload digest
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: digests-${{ matrix.arch }}
-          path: ${{ runner.temp }}/digests/*
-          if-no-files-found: error
-          retention-days: 1
-
-  merge:
-    needs:
-      - prepare
-      - build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - name: Download digests
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: ${{ runner.temp }}/digests
-          pattern: digests-*
-          merge-multiple: true
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Login to GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-
-      - name: Docker meta
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.IMAGE }}
-          tags: |
-            type=raw,value=latest
-            type=raw,value=${{ needs.prepare.outputs.version }}
-
-      - name: Create multi-arch manifest
-        working-directory: ${{ runner.temp }}/digests
-        run: |
-          set -euo pipefail
-          args=()
-          while IFS= read -r tag; do
-            args+=(-t "$tag")
-          done < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
-          for digest in *; do
-            args+=("${IMAGE}@sha256:${digest}")
-          done
-          docker buildx imagetools create "${args[@]}"
-
-      - name: Inspect image
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: docker buildx imagetools inspect "${IMAGE}:${VERSION}"
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: docker run --rm --entrypoint sh "${IMAGE}@${DIGEST}" -c 'uname -m && node --version && ansible-galaxy --version'
 
   draft-release:
     needs:
       - prepare
-      - merge
+      - smoke-test
     runs-on: ubuntu-latest
     permissions:
       contents: write

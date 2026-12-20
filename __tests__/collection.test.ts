@@ -212,6 +212,39 @@ describe('Collection', () => {
     expect(collection.version).toEqual(customVersion);
   });
 
+  it('strips a leading v from a custom version', () => {
+    const config = new GalaxyConfig({ namespace: 'test', name: 'test', version: '1.0.0' });
+    const collection = new Collection({ config, apiKey: 'key', customDir: '', customVersion: 'v1.3.0' });
+
+    expect(collection.version).toEqual('1.3.0');
+    expect(config.version).toEqual('1.3.0');
+  });
+
+  it('keeps prerelease and build metadata when stripping a leading v', () => {
+    const config = new GalaxyConfig({ namespace: 'test', name: 'test', version: '1.0.0' });
+    const collection = new Collection({ config, apiKey: 'key', customDir: '', customVersion: 'v1.3.0-rc.1+build.5' });
+
+    expect(collection.version).toEqual('1.3.0-rc.1+build.5');
+    expect(config.version).toEqual('1.3.0-rc.1+build.5');
+  });
+
+  it('publishes the archive without a leading v from the custom version', async () => {
+    const config = new GalaxyConfig({ namespace: 'test', name: 'test', version: '1.0.0' });
+    const collection = new Collection({ config, apiKey: 'key', customDir: '', customVersion: 'v1.1.1' });
+
+    // The stub only succeeds for test-test-1.1.1.tar.gz
+    const result = await collection.publish(whichStub, publishExecStub);
+    expect(result).toEqual(0);
+  });
+
+  it.each(['1', '1.1', 'vv1.3.0'])('rejects %s as a custom version', customVersion => {
+    const config = new GalaxyConfig({ namespace: 'test', name: 'test', version: '1.0.0' });
+
+    expect(() => new Collection({ config, apiKey: 'key', customDir: '', customVersion })).toThrow(
+      `${customVersion} is not valid semver`,
+    );
+  });
+
   it('retains the galaxy.yml version if not custom version is supplied', () => {
     const version = '1.1.1';
     const collection = new Collection({

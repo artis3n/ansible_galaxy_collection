@@ -37,7 +37,9 @@ Only change this if your Collection is not stored in your project root.
 
 ## galaxy_version
 
-Semver-compatible string: `1`, `1.1`, `1.1.1`, `1.1.1-alpha`
+Semver-compatible string: `1.1.1`, `1.1.1-alpha`
+
+A leading `v` is removed, so a tag such as `v1.1.1` becomes `1.1.1`.
 
 Dynamically inject a semver-compatible version into your `galaxy.yml` file.
 

@@ -50,7 +50,9 @@ export class Collection {
   protected applyCustomVersion(customVersion: string | undefined): string {
     let version = this.config.version;
     if (customVersion !== '') {
-      version = customVersion;
+      // Tags are often v1.2.3, which semver accepts but ansible-galaxy rejects.
+      // Only strip before a digit, so vv1.2.3 stays invalid instead of becoming v1.2.3.
+      version = customVersion?.replace(/^v(?=\d)/, '');
       this.config.version = version;
     }
 

@@ -17,7 +17,7 @@
     "docker": "docker build -t artis3n/ansible_galaxy_collection:local ."
   },
   "engines": {
-    "node": "~26.14.0"
+    "node": "~26.15.0"
   },
   "repository": {
     "type": "git",
